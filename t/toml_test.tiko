@@ -1,0 +1,53 @@
+#import "std/testing"
+#import "toml/toml"
+
+private function Sample_( ) as string
+    dim as string nl = chr( 10 )
+    return "title = ""demo""" & nl & "[server]" & nl & "host = ""localhost""" & nl & "port = 8080" & nl & _
+           "ratio = 0.5" & nl & "debug = true" & nl & "tags = [""a"", ""b"", ""c""]" & nl
+end function
+
+test "a document parses, and values read by dotted path"
+    dim as toml.Doc d
+    testing.Expect( toml.Parse( Sample_( ), d ) )
+    dim as string s
+    dim as int64 n
+    dim as float64 f
+    dim as boolean b
+    testing.Expect( toml.GetString( d, "title", s ) andalso (s = "demo") )
+    testing.Expect( toml.GetString( d, "server.host", s ) andalso (s = "localhost") )
+    testing.Expect( toml.GetInt64( d, "server.port", n ) andalso (n = 8080) )
+    testing.Expect( toml.GetFloat64( d, "server.ratio", f ) andalso (f = 0.5) )
+    testing.Expect( toml.GetBool( d, "server.debug", b ) andalso b )
+    toml.Free( d )
+end test
+
+test "a missing path, or another kind of value, is false"
+    dim as toml.Doc d
+    toml.Parse( Sample_( ), d )
+    dim as string s
+    dim as int64 n
+    testing.Expect( toml.GetString( d, "server.nope", s ) = false )
+    testing.Expect( toml.GetInt64( d, "server.host", n ) = false )
+    toml.Free( d )
+end test
+
+test "arrays and tables are counted and walked"
+    dim as toml.Doc d
+    toml.Parse( Sample_( ), d )
+    dim as string s
+    testing.Expect( toml.Count( d, "server.tags" ) = 3 )
+    testing.Expect( toml.ItemString( d, "server.tags", 2, s ) andalso (s = "c") )
+    testing.Expect( toml.Count( d, "" ) = 2 )
+    testing.Expect( toml.Key( d, "", 0 ) = "title" )
+    testing.Expect( toml.Key( d, "server", 1 ) = "port" )
+    toml.Free( d )
+end test
+
+test "bad TOML says why"
+    dim as toml.Doc d
+    testing.Expect( toml.Parse( "x = = 1", d ) = false )
+    testing.Expect( len( d.errmsg ) > 0 )
+    toml.Free( d )
+    toml.Free( d )
+end test

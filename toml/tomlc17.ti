@@ -1,0 +1,332 @@
+'' =============================================================================
+'' tomlc17.ti -- tiko header translated by c2t (tiko 0.2.1) from the C header "tomlc17.h"
+''   source sha256 : 29c0909092f4b23c7edce705167064f4a90548db5334b4aa2cd95d7ad801adb9
+''   clang         : clang version 23.1.5 (https://github.com/llvm/llvm-project 392dfff97d29b59d77e5cac6d4b6ef2585fe7117)
+''   passes        : x86_64-pc-windows-msvc, x86_64-pc-linux-gnu, arm64-apple-macosx13.0
+''   options       : --sysroot //wsl.localhost/Ubuntu --macos-sysroot C:/dev/wt/tiko-pkg/pkg/vendor/compression/src/macos-libc --verify
+''
+'' Generated from C. Search for C2T-TODO and translate those parts by hand.
+''
+'' Renamed:
+''   parameter  toml_parse.len -> toml_parse.len_   (tiko reserved word)
+''   parameter  toml_parse_named.len -> toml_parse_named.len_   (tiko reserved word)
+''   parameter  toml_parse_named.name -> toml_parse_named.name_   (tiko reserved word)
+''   parameter  toml_parse_file_named.name -> toml_parse_file_named.name_   (tiko reserved word)
+''
+'' 1 item needs manual translation:
+''   line 257  tomlc17.h:216  C2T-TODO(static-inline)  toml_table_find
+'' =============================================================================
+
+/' Copyright (c) 2024-2026, CK Tan.
+ * https://github.com/cktan/tomlc17/blob/main/LICENSE
+ '/
+
+/'*
+ * @file tomlc17.h
+ * @brief A TOML parser for C17.
+ *
+ * This library provides a simple and efficient way to parse TOML documents
+ * in C. It supports standard TOML features and provides an easy-to-use API
+ * for traversing the parsed data.
+ '/
+
+#pragma once
+
+'' A crude way to determine version. Manually changed.
+extern "C"
+
+#define TOMLC17_RELEASE_AFTER "260618"
+
+/'
+ *  USAGE:
+ *
+ *  1. Call toml_parse(), toml_parse_file(), or toml_parse_file_ex()
+ *  2. Check result.ok
+ *  3. Use toml_get() or toml_seek() to query and traverse the
+ *     result.toptab
+ *  4. Call toml_free() to release resources.
+ *
+ '/
+
+'' <stdbool.h>: built into tiko
+'' <stdint.h>: built into tiko
+#include once "crt/stdio.bi"
+
+'' c2t: export macro TOML_EXTERN (decoration, stripped where used)
+
+/'*
+ * @brief Enumeration of TOML data types.
+ '/
+#if defined(TIKO_OS_WINDOWS)
+type toml_type_t as int32
+enum
+  TOML_UNKNOWN = 0  /'*< Unknown or invalid type '/
+  TOML_STRING       /'*< String type '/
+  TOML_INT64        /'*< 64-bit integer type '/
+  TOML_FP64         /'*< 64-bit floating point type '/
+  TOML_BOOLEAN      /'*< Boolean type '/
+  TOML_DATE         /'*< Local date type '/
+  TOML_TIME         /'*< Local time type '/
+  TOML_DATETIME     /'*< Local datetime type '/
+  TOML_DATETIMETZ   /'*< Offset datetime type '/
+  TOML_ARRAY        /'*< Array type '/
+  TOML_TABLE        /'*< Table type '/
+end enum
+#elseif not (defined(TIKO_OS_WINDOWS))
+type toml_type_t as uint32
+enum
+  TOML_UNKNOWN = 0  /'*< Unknown or invalid type '/
+  TOML_STRING       /'*< String type '/
+  TOML_INT64        /'*< 64-bit integer type '/
+  TOML_FP64         /'*< 64-bit floating point type '/
+  TOML_BOOLEAN      /'*< Boolean type '/
+  TOML_DATE         /'*< Local date type '/
+  TOML_TIME         /'*< Local time type '/
+  TOML_DATETIME     /'*< Local datetime type '/
+  TOML_DATETIMETZ   /'*< Offset datetime type '/
+  TOML_ARRAY        /'*< Array type '/
+  TOML_TABLE        /'*< Table type '/
+end enum
+#endif
+
+/'*
+ * @brief Represents a single piece of TOML data.
+ *
+ * This structure is a node in a tree that represents a TOML document.
+ * The `u` union contains the actual value based on the `type` field.
+ '/
+type toml_datum_t__fwd as toml_datum_t
+type toml_datum_t_u_t_str_t
+    ptr as const zstring ptr
+    len as int32
+end type
+type toml_datum_t_u_t_ts_t
+    year as int16
+    month as int16
+    day as int16
+    hour as int16
+    minute as int16
+    second as int16
+    usec as int32
+    tz as int16
+end type
+type toml_datum_t_u_t_arr_t
+    size as int32
+    elem as toml_datum_t__fwd ptr
+end type
+type toml_datum_t_u_t_tab_t
+    size as int32
+    key as const zstring ptr ptr
+    len as int32 ptr
+    value as toml_datum_t__fwd ptr
+end type
+union toml_datum_t_u_t
+    s as const zstring ptr
+    str as toml_datum_t_u_t_str_t
+    int64 as int64
+    fp64 as float64
+    boolean as boolean
+    ts as toml_datum_t_u_t_ts_t
+    arr as toml_datum_t_u_t_arr_t
+    tab as toml_datum_t_u_t_tab_t
+end union
+type toml_datum_t
+  type as toml_type_t /'*< Type of the datum '/
+  flag as uint32      /'*< Internal flag, do not use '/
+  lineno as int32     /'*< 1-based source line number, 0 if synthesized '/
+  colno as int32      /'*< 1-based source column number, 0 if synthesized '/
+  source as const zstring ptr /'*< Source name (e.g. filename), NULL if not provided.
+                           Owned by the result; valid until toml_free(). '/
+  u as toml_datum_t_u_t /'*< Shorthand for str.ptr '/ /'*< NUL terminated string pointer '/ /'*< Length of the string excluding the terminating NUL '/ /'*< 64-bit integer value '/ /'*< 64-bit floating point value '/ /'*< Boolean value '/ /'*< Date and time components '/ /'*< Timezone offset in minutes '/ /'*< Array data '/ /'*< Number of elements in the array '/ /'*< Array of elements '/ /'*< Table data '/ /'*< Number of keys in the table '/ /'*< Array of keys '/ /'*< Array of key lengths '/ /'*< Array of values corresponding to keys '/
+end type
+
+/'*
+ * @brief Bit values for toml_datum_t::flag.
+ *
+ * These record how a datum appeared in the source document. They are set
+ * by the parser and are informational for API users.
+ '/
+#define TOML_FLAG_INLINED 1 /'*< appeared in inline form, e.g. {x = 1} or [1, 2] '/
+#define TOML_FLAG_STDEXPR 2  /'*< table created by a [table] header '/
+#define TOML_FLAG_EXPLICIT 4 /'*< table explicitly defined '/
+
+/'*
+ * @brief Result of a TOML parsing operation.
+ '/
+type toml_result_t__fwd as toml_result_t
+type toml_result_t
+  ok as boolean        /'*< True if parsing was successful '/
+  toptab as toml_datum_t /'*< The top-level table (valid if ok is true) '/
+  errmsg as zstring * 200    /'*< Error message (valid if ok is false) '/
+  __internal as any ptr    /'*< Internal state, do not use '/
+end type
+
+/'*
+ * @brief Parse a TOML document from a string.
+ *
+ * @param src A string containing the TOML document.
+ * @param len The length of the string. src need not be NUL-terminated;
+ * only the first len bytes are read.
+ * @return A toml_result_t structure. Must be freed with toml_free().
+ '/
+declare function toml_parse( byval src as const zstring ptr, byval len_ as int32 ) as toml_result_t
+
+/'*
+ * @brief Parse a TOML document, tagging every datum with a source name.
+ *
+ * @param src A string containing the TOML document.
+ * @param len The length of the string. src need not be NUL-terminated;
+ * only the first len bytes are read.
+ * @param name A source name (e.g. filename) copied into the result, or NULL.
+ *             Every parsed datum's `source` is set to this name (or NULL).
+ * @return A toml_result_t structure. Must be freed with toml_free().
+ '/
+declare function toml_parse_named( byval src as const zstring ptr, byval len_ as int32, _
+                                   byval name_ as const zstring ptr ) as toml_result_t
+
+/'*
+ * @brief Parse a TOML document from a file pointer.
+ *
+ * @param fp A pointer to the open file. The caller is responsible for closing
+ * it.
+ * @return A toml_result_t structure. Must be freed with toml_free().
+ *
+ * Files of 1GB or larger are rejected with a "file is too big" error.
+ *
+ * IMPORTANT: you are still responsible to fclose(fp).
+ '/
+declare function toml_parse_file( byval fp as FILE ptr ) as toml_result_t
+
+/'*
+ * @brief Parse a TOML document from a file pointer, tagging datums with a name.
+ *
+ * @param fp A pointer to the open file. The caller is responsible for closing
+ * it.
+ * @param name A source name copied into the result, or NULL.
+ * @return A toml_result_t structure. Must be freed with toml_free().
+ *
+ * Files of 1GB or larger are rejected with a "file is too big" error.
+ *
+ * IMPORTANT: you are still responsible to fclose(fp).
+ '/
+declare function toml_parse_file_named( byval fp as FILE ptr, byval name_ as const zstring ptr ) as toml_result_t
+
+/'*
+ * @brief Parse a TOML document from a file path.
+ *
+ * @param fname The path to the TOML file.
+ * @return A toml_result_t structure. Must be freed with toml_free().
+ *
+ * Files of 1GB or larger are rejected with a "file is too big" error.
+ '/
+declare function toml_parse_file_ex( byval fname as const zstring ptr ) as toml_result_t
+
+/'*
+ * @brief Release resources allocated for a TOML result.
+ *
+ * @param result The TOML result to free.
+ '/
+declare sub toml_free( byval result as toml_result_t )
+
+/'*
+ * @brief Find a value for a specific key in a TOML table.
+ *
+ * @param table The TOML table to search in.
+ * @param key The key to look for.
+ * @return The value associated with the key, or a datum with type TOML_UNKNOWN
+ * if not found.
+ '/
+declare function toml_get( byval table as toml_datum_t, byval key as const zstring ptr ) as toml_datum_t
+
+/'*
+ * @brief Locate a value using a multipart-key (e.g., "a.b.c").
+ *
+ * @param table The TOML table to start the search from.
+ * @param multipart_key A dot-separated key string. No escape characters
+ * allowed. Maximum length is 255 bytes.
+ * @return The value found, or a datum with type TOML_UNKNOWN if not found.
+ '/
+declare function toml_seek( byval table as toml_datum_t, _
+                            byval multipart_key as const zstring ptr ) as toml_datum_t
+
+/'*
+ * @brief OBSOLETE: use toml_get() instead.
+ * Find a key in a toml_table. Return the value of the key if found,
+ * or a TOML_UNKNOWN otherwise.
+ '/
+'' C2T-TODO(static-inline) tomlc17.h:216 -- static inline function 'toml_table_find': no symbol to link against; port the body by hand
+'' static inline toml_datum_t toml_table_find(toml_datum_t table,
+''                                            const char *key) {
+''   return toml_get(table, key);
+'' }
+
+/'*
+ * @brief Merge two TOML results.
+ *
+ * All results (r1, r2, and the returned result) must be freed independently.
+ *
+ * @param r1 The base TOML result.
+ * @param r2 The TOML result containing overrides.
+ * @return A new toml_result_t representing the merged document.
+ *
+ *  LOGIC:
+ *   ret = copy of r1
+ *   for each item x in r2:
+ *     if x is not in ret:
+ *         set x in ret
+ *     elif x in ret is NOT of the same type:
+ *         override
+ *     elif x in ret is an array of tables:
+ *         append r2.x to ret.x
+ *     elif x in ret is a table:
+ *         merge r2.x to ret.x
+ *     else:
+ *         override
+ '/
+declare function toml_merge( byval r1 as const toml_result_t ptr, _
+                             byval r2 as const toml_result_t ptr ) as toml_result_t
+
+/'*
+ * @brief Compare two TOML results for equality.
+ *
+ * Tables compare as unordered maps (keys matched by name); array element
+ * order is significant.
+ *
+ * @param r1 The first TOML result.
+ * @param r2 The second TOML result.
+ * @return True if they are equivalent, false otherwise.
+ '/
+declare function toml_equiv( byval r1 as const toml_result_t ptr, byval r2 as const toml_result_t ptr ) as boolean
+
+/'*
+ * @brief Global options for the TOML parser.
+ '/
+type toml_option_t__fwd as toml_option_t
+type toml_option_t
+  check_utf8 as boolean /'*< If true, check if all characters are valid UTF-8.
+                      Default: false. '/
+  mem_realloc as function cdecl( byval as any ptr, byval as uinteger ) as any ptr /'*< Custom realloc function (called with
+                                        size > 0). Default: realloc(). '/
+  mem_free as sub cdecl( byval as any ptr ) /'*< Custom free function. Default: free(). '/
+end type
+
+/'*
+ * @brief Get the default parser options.
+ *
+ * Use this to obtain and initialize a toml_option_t structure before
+ * customizing it.
+ *
+ * @return A toml_option_t with default values.
+ '/
+declare function toml_default_option( ) as toml_option_t
+
+/'*
+ * @brief Set the global parser options.
+ *
+ * Call this only if you need to override the default behavior.
+ *
+ * @param opt The options to set.
+ '/
+declare sub toml_set_option( byval opt as toml_option_t )
+
+end extern

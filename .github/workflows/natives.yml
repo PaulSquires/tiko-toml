@@ -1,0 +1,47 @@
+# Builds the prebuilt libraries of a tiko package with natives, and attaches one asset per
+# target to the tag's release: <name>-<version>-<target>.tar.gz, holding lib/ only -- what
+# 'tiko publish --check' fetches and hashes into the index entry. Written by
+# 'tiko new --lib --natives'; csrc/build-natives.sh does the building.
+name: natives
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: write
+env:
+  NAME: toml
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release view "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+             gh release create "$GITHUB_REF_NAME" -R "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --notes "$NAME $GITHUB_REF_NAME"
+  build:
+    needs: release
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: windows-latest, target: windows-x86_64 }
+          - { os: ubuntu-24.04, target: linux-x86_64 }
+          - { os: macos-14, target: macos-arm64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - if: runner.os == 'Linux'
+        run: sudo apt-get install -y clang-18 llvm-18 && echo "CC=clang-18" >> "$GITHUB_ENV" && echo "AR=llvm-ar-18" >> "$GITHUB_ENV"
+      - if: runner.os == 'macOS'
+        run: echo "AR=ar" >> "$GITHUB_ENV"
+      - run: bash csrc/build-natives.sh "$NAME" "${{ matrix.target }}"
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          COPYFILE_DISABLE: "1"
+        run: |
+          asset="$NAME-${GITHUB_REF_NAME#v}-${{ matrix.target }}.tar.gz"
+          tar -czf "$asset" lib
+          gh release upload "$GITHUB_REF_NAME" "$asset" --clobber -R "$GITHUB_REPOSITORY"

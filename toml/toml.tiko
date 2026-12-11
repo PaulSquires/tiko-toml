@@ -1,0 +1,139 @@
+#module "toml"
+
+'' paulsquires/toml -- TOML 1.0 documents for tiko, through tomlc17 (CK Tan, MIT; csrc/), built
+'' per target into lib/ and fetched by tiko as this package's prebuilt natives.
+''
+''     #import "toml/toml"
+''
+''     dim as toml.Doc d
+''     if toml.Parse( text_, d ) = false then print "bad TOML: " & d.errmsg
+''     dim as string name_
+''     if toml.GetString( d, "package.name", name_ ) then print name_
+''     toml.Free( d )
+''
+'' Values are read by dotted path ("server.port"); every Get returns false when the path is
+'' missing or holds another kind of value. Count and Keys take "" for the top table. The whole
+'' C API (tomlc17.ti: toml_parse, toml_seek, toml_get, ...) comes with the import too.
+''
+'' THE LIBRARY: a shared one by default -- toml.dll, toml_linux_x86_64.so, toml_macos_arm64.dylib,
+'' which tiko copies beside the program -- or linked in: #import "toml/toml" link static.
+
+public #include once "tomlc17.ti"
+
+#if defined( TIKO_LINK_STATIC )
+    #foreignlib TOMLC17 static "../lib/toml"
+#else
+    #foreignlib TOMLC17 dynamic "../lib/toml"
+#endif
+
+'' A parsed document: ok, or errmsg saying why not. Free it when done.
+public type Doc
+    as boolean ok
+    as string errmsg
+    as toml_result_t res
+end type
+
+private function Take_( byref d as Doc ) as boolean
+    d.ok = d.res.ok
+    if d.ok then d.errmsg = "" else d.errmsg = d.res.errmsg
+    return d.ok
+end function
+
+'' A document from TOML text.
+public function Parse( byref text_ as string, byref d as Doc ) as boolean
+    d.res = toml_parse( strptr( text_ ), len( text_ ) )
+    return Take_( d )
+end function
+
+'' A document from a TOML file.
+public function ParseFile( byref path as string, byref d as Doc ) as boolean
+    d.res = toml_parse_file_ex( strptr( path ) )
+    return Take_( d )
+end function
+
+'' What a document holds, released; the Doc is empty after, and freeing it again does nothing.
+public sub Free( byref d as Doc )
+    if d.res.__internal = 0 then exit sub
+    toml_free( d.res )
+    dim as toml_result_t none_
+    d.res = none_
+    d.ok = false
+end sub
+
+private function Seek_( byref d as Doc, byref path as string, byref v as toml_datum_t ) as boolean
+    if d.ok = false then return false
+    if len( path ) = 0 then
+        v = d.res.toptab
+    else
+        v = toml_seek( d.res.toptab, strptr( path ) )
+    end if
+    return v.type <> TOML_UNKNOWN
+end function
+
+'' A string at path.
+public function GetString( byref d as Doc, byref path as string, byref out_ as string ) as boolean
+    dim as toml_datum_t v
+    if Seek_( d, path, v ) = false then return false
+    if v.type <> TOML_STRING then return false
+    out_ = *v.u.str.ptr
+    return true
+end function
+
+'' An integer at path.
+public function GetInt64( byref d as Doc, byref path as string, byref out_ as int64 ) as boolean
+    dim as toml_datum_t v
+    if Seek_( d, path, v ) = false then return false
+    if v.type <> TOML_INT64 then return false
+    out_ = v.u.int64
+    return true
+end function
+
+'' A float at path -- or an integer, as a float.
+public function GetFloat64( byref d as Doc, byref path as string, byref out_ as float64 ) as boolean
+    dim as toml_datum_t v
+    if Seek_( d, path, v ) = false then return false
+    select case v.type
+    case TOML_FP64  : out_ = v.u.fp64
+    case TOML_INT64 : out_ = v.u.int64
+    case else : return false
+    end select
+    return true
+end function
+
+'' A boolean at path.
+public function GetBool( byref d as Doc, byref path as string, byref out_ as boolean ) as boolean
+    dim as toml_datum_t v
+    if Seek_( d, path, v ) = false then return false
+    if v.type <> TOML_BOOLEAN then return false
+    out_ = v.u.boolean
+    return true
+end function
+
+'' How many items an array at path has, or keys a table has; -1 when it is neither.
+public function Count( byref d as Doc, byref path as string ) as int32
+    dim as toml_datum_t v
+    if Seek_( d, path, v ) = false then return -1
+    select case v.type
+    case TOML_ARRAY : return v.u.arr.size
+    case TOML_TABLE : return v.u.tab.size
+    end select
+    return -1
+end function
+
+'' The key at position i (0-based, in document order) of the table at path; "" when none.
+public function Key( byref d as Doc, byref path as string, byval i as int32 ) as string
+    dim as toml_datum_t v
+    if Seek_( d, path, v ) = false then return ""
+    if (v.type <> TOML_TABLE) orelse (i < 0) orelse (i >= v.u.tab.size) then return ""
+    return *v.u.tab.key[i]
+end function
+
+'' The string at position i (0-based) of the array at path.
+public function ItemString( byref d as Doc, byref path as string, byval i as int32, byref out_ as string ) as boolean
+    dim as toml_datum_t v
+    if Seek_( d, path, v ) = false then return false
+    if (v.type <> TOML_ARRAY) orelse (i < 0) orelse (i >= v.u.arr.size) then return false
+    if v.u.arr.elem[i].type <> TOML_STRING then return false
+    out_ = *v.u.arr.elem[i].u.str.ptr
+    return true
+end function

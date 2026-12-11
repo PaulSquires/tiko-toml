@@ -1,0 +1,16 @@
+[package]
+name = "toml"
+version = "1.0.0"
+description = "TOML 1.0 documents: parse a string or a file, read values by dotted path (tomlc17, prebuilt)"
+license = "MIT"
+repository = "https://github.com/PaulSquires/tiko-toml"
+keywords = ["toml", "config", "parse"]
+tiko = "0.2.1"
+# lib/ is built (csrc/build-natives.sh) and shipped as release assets, never committed.
+exclude = ["lib"]
+natives = ["windows-x86_64", "linux-x86_64", "macos-arm64"]
+native-licenses = ["MIT"]
+
+# What #import "toml/toml" link static|dynamic may choose (shared by default).
+[vendor.toml]
+links = ["static", "dynamic"]
