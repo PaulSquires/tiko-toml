@@ -7,7 +7,7 @@
 ''
 ''     dim as toml.Doc d
 ''     if toml.Parse( text_, d ) = false then print "bad TOML: " & d.errmsg
-''     dim as string name_
+''     dim as ustring name_
 ''     if toml.GetString( d, "package.name", name_ ) then print name_
 ''     toml.Free( d )
 ''
@@ -29,7 +29,7 @@ public #include once "tomlc17.ti"
 '' A parsed document: ok, or errmsg saying why not. Free it when done.
 public type Doc
     as boolean ok
-    as string errmsg
+    as ustring errmsg
     as toml_result_t res
 end type
 
@@ -40,14 +40,16 @@ private function Take_( byref d as Doc ) as boolean
 end function
 
 '' A document from TOML text.
-public function Parse( byref text_ as string, byref d as Doc ) as boolean
-    d.res = toml_parse( strptr( text_ ), len( text_ ) )
+public function Parse( byref text_ as const ustring, byref d as Doc ) as boolean
+    dim as string b = text_          '' its UTF-8 bytes, for C
+    d.res = toml_parse( strptr( b ), len( b ) )
     return Take_( d )
 end function
 
 '' A document from a TOML file.
-public function ParseFile( byref path as string, byref d as Doc ) as boolean
-    d.res = toml_parse_file_ex( strptr( path ) )
+public function ParseFile( byref path as const ustring, byref d as Doc ) as boolean
+    dim as string b = path
+    d.res = toml_parse_file_ex( strptr( b ) )
     return Take_( d )
 end function
 
@@ -60,18 +62,19 @@ public sub Free( byref d as Doc )
     d.ok = false
 end sub
 
-private function Seek_( byref d as Doc, byref path as string, byref v as toml_datum_t ) as boolean
+private function Seek_( byref d as Doc, byref path as const ustring, byref v as toml_datum_t ) as boolean
     if d.ok = false then return false
-    if len( path ) = 0 then
+    dim as string b = path
+    if len( b ) = 0 then
         v = d.res.toptab
     else
-        v = toml_seek( d.res.toptab, strptr( path ) )
+        v = toml_seek( d.res.toptab, strptr( b ) )
     end if
     return v.type <> TOML_UNKNOWN
 end function
 
 '' A string at path.
-public function GetString( byref d as Doc, byref path as string, byref out_ as string ) as boolean
+public function GetString( byref d as Doc, byref path as const ustring, byref out_ as ustring ) as boolean
     dim as toml_datum_t v
     if Seek_( d, path, v ) = false then return false
     if v.type <> TOML_STRING then return false
@@ -80,7 +83,7 @@ public function GetString( byref d as Doc, byref path as string, byref out_ as s
 end function
 
 '' An integer at path.
-public function GetInt64( byref d as Doc, byref path as string, byref out_ as int64 ) as boolean
+public function GetInt64( byref d as Doc, byref path as const ustring, byref out_ as int64 ) as boolean
     dim as toml_datum_t v
     if Seek_( d, path, v ) = false then return false
     if v.type <> TOML_INT64 then return false
@@ -89,7 +92,7 @@ public function GetInt64( byref d as Doc, byref path as string, byref out_ as in
 end function
 
 '' A float at path -- or an integer, as a float.
-public function GetFloat64( byref d as Doc, byref path as string, byref out_ as float64 ) as boolean
+public function GetFloat64( byref d as Doc, byref path as const ustring, byref out_ as float64 ) as boolean
     dim as toml_datum_t v
     if Seek_( d, path, v ) = false then return false
     select case v.type
@@ -101,7 +104,7 @@ public function GetFloat64( byref d as Doc, byref path as string, byref out_ as 
 end function
 
 '' A boolean at path.
-public function GetBool( byref d as Doc, byref path as string, byref out_ as boolean ) as boolean
+public function GetBool( byref d as Doc, byref path as const ustring, byref out_ as boolean ) as boolean
     dim as toml_datum_t v
     if Seek_( d, path, v ) = false then return false
     if v.type <> TOML_BOOLEAN then return false
@@ -110,7 +113,7 @@ public function GetBool( byref d as Doc, byref path as string, byref out_ as boo
 end function
 
 '' How many items an array at path has, or keys a table has; -1 when it is neither.
-public function Count( byref d as Doc, byref path as string ) as int32
+public function Count( byref d as Doc, byref path as const ustring ) as int32
     dim as toml_datum_t v
     if Seek_( d, path, v ) = false then return -1
     select case v.type
@@ -121,7 +124,7 @@ public function Count( byref d as Doc, byref path as string ) as int32
 end function
 
 '' The key at position i (0-based, in document order) of the table at path; "" when none.
-public function Key( byref d as Doc, byref path as string, byval i as int32 ) as string
+public function Key( byref d as Doc, byref path as const ustring, byval i as int32 ) as ustring
     dim as toml_datum_t v
     if Seek_( d, path, v ) = false then return ""
     if (v.type <> TOML_TABLE) orelse (i < 0) orelse (i >= v.u.tab.size) then return ""
@@ -129,7 +132,7 @@ public function Key( byref d as Doc, byref path as string, byval i as int32 ) as
 end function
 
 '' The string at position i (0-based) of the array at path.
-public function ItemString( byref d as Doc, byref path as string, byval i as int32, byref out_ as string ) as boolean
+public function ItemString( byref d as Doc, byref path as const ustring, byval i as int32, byref out_ as ustring ) as boolean
     dim as toml_datum_t v
     if Seek_( d, path, v ) = false then return false
     if (v.type <> TOML_ARRAY) orelse (i < 0) orelse (i >= v.u.arr.size) then return false

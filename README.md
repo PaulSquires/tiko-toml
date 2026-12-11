@@ -26,7 +26,8 @@ toml.Free( d )
 Module `toml/toml`:
 
 - `toml.Doc` is a parsed document: `ok`, and `errmsg` when it is not.
-- `toml.Parse( text, d )` and `toml.ParseFile( path, d )` parse, returning `ok`.
+- `toml.Parse( text, d )` and `toml.ParseFile( path, d )` parse, returning `ok`. Text is `ustring`
+  (UTF-8) going in and coming out.
 - `toml.Free( d )` releases a document. Freeing it twice does nothing.
 - `toml.GetString`, `toml.GetInt64`, `toml.GetFloat64` (an integer is accepted) and `toml.GetBool`
   read the value at a dotted path into their last argument. Each returns false when the path is
